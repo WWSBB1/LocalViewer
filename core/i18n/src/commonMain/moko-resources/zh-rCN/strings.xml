@@ -98,6 +98,8 @@
     <string name="browse_save_failed">无法保存</string>
     <string name="browse_saving_progress">%1$s  %2$s  %3$s/s</string>
     <string name="browse_save_cancelled">已取消</string>
+    <string name="browse_force_gallery_mode">强制图库模式</string>
+    <string name="browse_force_gallery_hint">强制图库：点击文件夹或压缩包直接以图库打开</string>
     <string name="browse_delete_mode">删除模式</string>
     <string name="browse_delete_mode_title">进入删除模式？</string>
     <string name="browse_delete_mode_message">点击条目即删除。长按一个条目后再点另一个，可删除两者之间的全部条目。</string>

@@ -108,6 +108,8 @@
     <string name="browse_save_failed">Couldn\'t save</string>
     <string name="browse_saving_progress">%1$s  %2$s  %3$s/s</string>
     <string name="browse_save_cancelled">Cancelled</string>
+    <string name="browse_force_gallery_mode">Force gallery mode</string>
+    <string name="browse_force_gallery_hint">Force gallery: tap a folder or archive to open it directly</string>
     <string name="browse_delete_mode">Delete mode</string>
     <string name="browse_delete_mode_title">Enter delete mode?</string>
     <string name="browse_delete_mode_message">Tapping an item deletes it. Long-press one item, then tap another, to delete everything in between.</string>

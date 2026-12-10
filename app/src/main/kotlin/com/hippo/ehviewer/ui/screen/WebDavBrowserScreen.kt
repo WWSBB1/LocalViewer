@@ -291,6 +291,7 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
     val search = rememberBrowseFolderSearchState()
     val focusManager = LocalFocusManager.current
     val delete = rememberBrowseDeleteModeState()
+    val forceGallery = rememberBrowseForceGalleryModeState()
     val showSmallGalleries by Settings.browseShowSmallGalleries.collectAsState()
     val smallGalleryMinPages by Settings.browseSmallGalleryMinPages.collectAsState()
     val showHiddenFiles by Settings.browseShowHiddenFiles.collectAsState()
@@ -885,8 +886,11 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
     }
 
     // Delete mode first: leaving it must not also clear a typed filter or navigate up.
-    BackHandler(enabled = delete.active || search.active || segments.isNotEmpty() || photoGrid) {
+    BackHandler(enabled = delete.active || forceGallery.active || search.active || segments.isNotEmpty() || photoGrid) {
         if (delete.handleBack()) {
+            return@BackHandler
+        }
+        if (forceGallery.handleBack()) {
             return@BackHandler
         }
         if (!search.handleBack { focusManager.clearFocus() }) {
@@ -907,6 +911,33 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
             title = title,
             thumbKey = folderThumb,
         )
+    }
+
+    /**
+     * Force-gallery mode: open any folder / archive directly as a gallery reader.
+     * Constructs a synthetic [BrowseEntryRemote.FolderGallery] with empty imageNames so
+     * the reader lists all images in the directory itself, bypassing classification.
+     */
+    fun openForceGallery(entry: BrowseEntryRemote) {
+        // Archives: open directly as a reader gallery, bypassing zip-as-dir browsing.
+        if (entry is BrowseEntryRemote.ArchiveGallery) {
+            openArchive(entry, forceReader = true)
+            return
+        }
+        if (entry !is BrowseEntryRemote.Directory && entry !is BrowseEntryRemote.FolderGallery) {
+            return // videos/files not supported in gallery mode
+        }
+        val synthetic = BrowseEntryRemote.FolderGallery(
+            name = entry.name,
+            relativeName = entry.relativeName,
+            pageCount = 0,
+            pageCountCapped = true,
+            coverFileName = null,
+            imageFileNames = emptyList(), // reader re-lists full set
+            hidden = entry.hidden,
+            virtual = false,
+        )
+        openFolderGallery(synthetic)
     }
 
     fun openFolderGallery(entry: BrowseEntryRemote.FolderGallery) {
@@ -1225,9 +1256,9 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
         if (Settings.useMedia3Player.value) openExternalFile(fileName) else playVideo(fileName)
     }
 
-    fun openArchive(entry: BrowseEntryRemote.ArchiveGallery) {
+    fun openArchive(entry: BrowseEntryRemote.ArchiveGallery, forceReader: Boolean = false) {
         val src = source ?: return
-        if (browseZipAsDir && isZipArchiveFileName(entry.fileName)) {
+        if (!forceReader && browseZipAsDir && isZipArchiveFileName(entry.fileName)) {
             enterDir(entry.fileName)
             return
         }
@@ -1433,6 +1464,12 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
                             overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.error,
                         )
+                        forceGallery.active -> Text(
+                            text = stringResource(R.string.browse_force_gallery_hint),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                         else -> Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
@@ -1444,6 +1481,7 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
                     }
                 },
                 actions = {
+                    BrowseForceGalleryModeAction(state = forceGallery)
                     BrowseDeleteModeAction(
                         delete = delete,
                         enabled = !deleteUnsupported,
@@ -1630,10 +1668,14 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
                     fun isAnchor(entry: BrowseEntryRemote): Boolean =
                         delete.active && delete.rangeAnchorKey == entryKeyOf(entry)
 
-                    /** Tap: delete just this row, or the anchored range when one is set. */
+                    /** Tap: delete just this row, or force-open as gallery, or normal action. */
                     fun onEntryClick(entry: BrowseEntryRemote, normal: () -> Unit) {
                         if (!delete.active) {
-                            normal()
+                            if (forceGallery.active) {
+                                openForceGallery(entry)
+                            } else {
+                                normal()
+                            }
                             return
                         }
                         if (delete.busy) return

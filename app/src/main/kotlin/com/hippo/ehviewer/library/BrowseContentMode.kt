@@ -246,9 +246,10 @@ fun List<BrowseEntryRemote>.filterRemoteByContentMode(
     showHiddenFiles: Boolean = true,
     showVirtualGalleries: Boolean = true,
 ): List<BrowseEntryRemote> {
-    val unreachable = cachedUnreachableDirectoryNames(this)
+    // Do not hide `unreachable` rows: the flag only means the last slim PROPFIND did not
+    // list the folder, not that it ceased to exist. A truncated listing used to mark 30+
+    // galleries unreachable in 本图/图包, making them vanish until re-entered.
     return applyRemoteLeafGalleryRule(mode).filter { e ->
-        if (e.isUnderUnreachableFolder(unreachable)) return@filter false
         if (!showHiddenFiles && e.hidden) return@filter false
         if (!showVirtualGalleries && e.virtual) return@filter false
         when (mode) {

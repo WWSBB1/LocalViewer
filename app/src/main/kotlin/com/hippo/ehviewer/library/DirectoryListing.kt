@@ -470,13 +470,17 @@ fun isUntrustedSlimLiveListing(
 }
 
 /**
- * A slim live listing that lost **part** of the cached child folders.
+ * A slim live listing that lost **any** of the cached child folders is untrustworthy.
  *
- * [isUntrustedSlimLiveListing] only rejects the total-wipe case. A PROPFIND whose XML was
- * truncated (server aborted the body, proxy limit, timed-out worker) still returns some
- * children, so every folder after the cut-off used to be marked unreachable and stayed
- * hidden until the user happened to re-enter that exact directory. Treat any large
- * relative loss as "listing incomplete": keep the cached rows, mark nothing.
+ * WebDAV PROPFIND / SMB QUERY_DIRECTORY are expected to return the complete set of
+ * children in one response. A response that omits cached folders is truncated (server
+ * aborted the body, proxy limit, timed-out worker, reconnect in progress) — not a
+ * batch delete of that many folders at once. Marking the missing rows `unreachable`
+ * hides real galleries until the user happens to re-enter that exact folder.
+ *
+ * Earlier logic tolerated up to 2 missing and only rejected >=3 when half the layer
+ * vanished. With 463 cached folders and 45 dropped (log 2026-12-10), that was 10%
+ * missing — accepted as "normal churn" and persisted, hiding 30 real galleries.
  */
 fun isPartiallyTruncatedSlimListing(
     cachedEntries: List<BrowseEntryRemote>,
@@ -495,12 +499,9 @@ fun isPartiallyTruncatedSlimListing(
         .map { it.name }
         .toSet()
     val recoverable = cachedDirs.count { it in liveDirectories || it in liveZipNames }
-    val missing = cachedDirs.size - recoverable
-    // Nothing actually went away.
-    if (missing <= 0) return false
-    // One or two concurrent renames are normal churn; a big share missing at once is a
-    // truncated/untrusted listing, not a user deleting half the layer.
-    return missing >= 3 && missing * 2 >= cachedDirs.size
+    // Any cached folder absent from a supposedly complete live listing means the
+    // listing is partial. Keep the cached rows and mark nothing.
+    return recoverable < cachedDirs.size
 }
 
 /**
