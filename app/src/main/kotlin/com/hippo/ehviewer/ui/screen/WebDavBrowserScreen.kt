@@ -913,33 +913,6 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
         )
     }
 
-    /**
-     * Force-gallery mode: open any folder / archive directly as a gallery reader.
-     * Constructs a synthetic [BrowseEntryRemote.FolderGallery] with empty imageNames so
-     * the reader lists all images in the directory itself, bypassing classification.
-     */
-    fun openForceGallery(entry: BrowseEntryRemote) {
-        // Archives: open directly as a reader gallery, bypassing zip-as-dir browsing.
-        if (entry is BrowseEntryRemote.ArchiveGallery) {
-            openArchive(entry, forceReader = true)
-            return
-        }
-        if (entry !is BrowseEntryRemote.Directory && entry !is BrowseEntryRemote.FolderGallery) {
-            return // videos/files not supported in gallery mode
-        }
-        val synthetic = BrowseEntryRemote.FolderGallery(
-            name = entry.name,
-            relativeName = entry.relativeName,
-            pageCount = 0,
-            pageCountCapped = true,
-            coverFileName = null,
-            imageFileNames = emptyList(), // reader re-lists full set
-            hidden = entry.hidden,
-            virtual = false,
-        )
-        openFolderGallery(synthetic)
-    }
-
     fun openFolderGallery(entry: BrowseEntryRemote.FolderGallery) {
         val src = source ?: return
         ReaderGalleryPlaylist.setFromWebDavBrowse(src.id, relativeDir, filteredEntries)
@@ -1337,6 +1310,36 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
                 snackbar(string(R.string.archive_download_failed, e.message ?: e.toString()))
             }
         }
+    }
+
+    /**
+     * Force-gallery mode: open any folder / archive directly as a gallery reader.
+     * Constructs a synthetic [BrowseEntryRemote.FolderGallery] with empty imageNames so
+     * the reader lists all images in the directory itself, bypassing classification.
+     *
+     * Must be defined after [openArchive] / [openFolderGallery] (Kotlin local functions
+     * are order-sensitive).
+     */
+    fun openForceGallery(entry: BrowseEntryRemote) {
+        // Archives: open directly as a reader gallery, bypassing zip-as-dir browsing.
+        if (entry is BrowseEntryRemote.ArchiveGallery) {
+            openArchive(entry, forceReader = true)
+            return
+        }
+        if (entry !is BrowseEntryRemote.Directory && entry !is BrowseEntryRemote.FolderGallery) {
+            return // videos/files not supported in gallery mode
+        }
+        val synthetic = BrowseEntryRemote.FolderGallery(
+            name = entry.name,
+            relativeName = entry.relativeName,
+            pageCount = 0,
+            pageCountCapped = true,
+            coverFileName = null,
+            imageFileNames = emptyList(), // reader re-lists full set
+            hidden = entry.hidden,
+            virtual = false,
+        )
+        openFolderGallery(synthetic)
     }
 
     fun notSupportedAction() {
