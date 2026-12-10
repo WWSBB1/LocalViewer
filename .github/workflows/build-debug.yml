@@ -30,14 +30,16 @@ jobs:
       # which is gitignored. Generate the standard Android debug keystore so the APK is
       # signed with the well-known debug key (password=android, alias=androiddebugkey).
       # applicationIdSuffix=".debug" means it coexists with the release build.
-      - name: Generate debug keystore
+      - name: Ensure debug keystore
         run: |
           mkdir -p app/keystore
-          keytool -genkeypair -v \
-            -keystore app/keystore/debug.keystore \
-            -storepass android -keypass android \
-            -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" \
-            -keyalg RSA -keysize 2048 -validity 10000
+          if [ ! -f app/keystore/debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore app/keystore/debug.keystore \
+              -storepass android -keypass android \
+              -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
 
       - name: Install Rust Toolchain
         run: rustup target add thumbv7neon-linux-androideabi
