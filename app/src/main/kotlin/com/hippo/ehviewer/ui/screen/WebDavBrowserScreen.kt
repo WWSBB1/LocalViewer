@@ -291,7 +291,7 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
     val search = rememberBrowseFolderSearchState()
     val focusManager = LocalFocusManager.current
     val delete = rememberBrowseDeleteModeState()
-    val forceGallery = rememberBrowseForceGalleryModeState()
+    val forceGallery = BrowseForceGalleryModeState
     val showSmallGalleries by Settings.browseShowSmallGalleries.collectAsState()
     val smallGalleryMinPages by Settings.browseSmallGalleryMinPages.collectAsState()
     val showHiddenFiles by Settings.browseShowHiddenFiles.collectAsState()
@@ -886,11 +886,8 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
     }
 
     // Delete mode first: leaving it must not also clear a typed filter or navigate up.
-    BackHandler(enabled = delete.active || forceGallery.active || search.active || segments.isNotEmpty() || photoGrid) {
+    BackHandler(enabled = delete.active || search.active || segments.isNotEmpty() || photoGrid) {
         if (delete.handleBack()) {
-            return@BackHandler
-        }
-        if (forceGallery.handleBack()) {
             return@BackHandler
         }
         if (!search.handleBack { focusManager.clearFocus() }) {
@@ -1485,7 +1482,7 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
                     }
                 },
                 actions = {
-                    BrowseForceGalleryModeAction(state = forceGallery)
+                    BrowseForceGalleryModeAction()
                     BrowseDeleteModeAction(
                         delete = delete,
                         enabled = !deleteUnsupported,
