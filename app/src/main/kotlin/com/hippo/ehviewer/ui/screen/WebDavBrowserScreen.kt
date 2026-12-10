@@ -1321,17 +1321,18 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
      * are order-sensitive).
      */
     fun openForceGallery(entry: BrowseEntryRemote) {
-        // Archives: open directly as a reader gallery, bypassing zip-as-dir browsing.
-        if (entry is BrowseEntryRemote.ArchiveGallery) {
-            openArchive(entry, forceReader = true)
-            return
-        }
-        if (entry !is BrowseEntryRemote.Directory && entry !is BrowseEntryRemote.FolderGallery) {
-            return // videos/files not supported in gallery mode
+        val relativeName = when (entry) {
+            is BrowseEntryRemote.Directory -> entry.relativeName
+            is BrowseEntryRemote.FolderGallery -> entry.relativeName
+            is BrowseEntryRemote.ArchiveGallery -> {
+                openArchive(entry, forceReader = true)
+                return
+            }
+            else -> return // videos/files not supported in gallery mode
         }
         val synthetic = BrowseEntryRemote.FolderGallery(
             name = entry.name,
-            relativeName = entry.relativeName,
+            relativeName = relativeName,
             pageCount = 0,
             pageCountCapped = true,
             coverFileName = null,
