@@ -97,6 +97,8 @@ private val lifecycleScope = lifecycle.coroutineScope
 class EhApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() = with(lifecycleScope) {
         initSETConnection()
+        // 恢复持久化的 WebDAV 删除队列（崩溃/重启后继续未完成的后台删除）
+        launchIO { com.hippo.ehviewer.webdav.WebDavDeleteQueue.start() }
         // Apply night mode on main before any Activity paints system bars.
         // observed() only runs on later pref changes; default was previously applied
         // from launchIO (late / wrong thread), which left light-mode status bar icons white.

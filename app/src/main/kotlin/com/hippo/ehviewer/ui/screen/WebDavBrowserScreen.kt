@@ -144,13 +144,15 @@ import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.util.LocalNetworkPermission
 import com.hippo.ehviewer.util.addTextToClipboard
 import com.hippo.ehviewer.util.ensureLocalNetworkPermission
-import com.hippo.ehviewer.webdav.DeleteTarget
 import com.hippo.ehviewer.webdav.WebDavGateway
 import com.hippo.ehviewer.webdav.WebDavPasswordStore
 import com.hippo.ehviewer.webdav.WebDavRepository
+import com.hippo.ehviewer.webdav.DeleteJob
+import com.hippo.ehviewer.webdav.WebDavDeleteQueue
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.CancellationException
 import moe.tarsin.snackbar
 import moe.tarsin.string
@@ -484,12 +486,13 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
         launch { snackbar(message) }
     }
 
-    /** Delete [selected] over WebDAV, then drop every cache that still holds them. */
+    /**
+     * 删除模式：点击后立即从 UI 移除行并写入持久队列，真实远程删除在后台异步执行。
+     * 崩溃/重启后队列会由 [WebDavDeleteQueue.start] 恢复继续执行。
+     */
     fun performDelete(selected: List<BrowseEntryRemote>) {
         if (selected.isEmpty() || delete.busy) return
-        val targets = ArrayList<DeleteTarget>(selected.size)
-        // A range never mixes deletable and non-deletable rows ([deleteRange] filters), but a
-        // single tap can hit one: report it instead of silently doing nothing.
+        val targets = ArrayList<DeleteJob>(selected.size)
         for (entry in selected) {
             browseDeleteUnsupportedReason(entry)?.let {
                 notifyDeleteRejected(it)
@@ -497,107 +500,42 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
             }
             val remote = browseDeleteRemotePath(entry, relativeDir) ?: continue
             if (remote.isEmpty()) continue
-            targets += DeleteTarget(remote, isDeletableDirectory(entry))
+            targets += DeleteJob(sourceId, remote, isDeletableDirectory(entry))
         }
         if (targets.isEmpty()) return
         val src = source ?: return
         val listedAt = relativeDir
         val rowsAtRequest = entries
-        delete.beginBatch()
+
+        // 1. 立即从 UI 移除 + 写缓存（不等网络）
+        val gonePaths = targets.mapTo(HashSet()) { it.remotePath }
+        val remaining = rowsAtRequest.filterNot { entry ->
+            val path = browseDeleteRemotePath(entry, listedAt) ?: return@filterNot false
+            path in gonePaths || gonePaths.any { parent -> path.startsWith("$parent/") }
+        }
+        entries = remaining
         launchIO {
-            val password = WebDavPasswordStore.get(src.id)
-            val result = runCatching {
-                WebDavGateway.deleteEntries(src, password, targets)
+            for (target in targets) {
+                if (!target.isDirectory) continue
+                BrowseSession.invalidateWebDavListingsUnder(src.id, target.remotePath)
+                NetworkFolderIndexCache.removeWebDavUnder(src.id, target.remotePath)
             }
-            val outcome = result.getOrNull()
-            // [entries] is live Compose state and may by now show another directory, so read
-            // this key from the session listing instead — a deferred deep pass repaints both —
-            // and fall back to the rows painted when delete was requested. [entries] is not
-            // used directly: while a shallow paint sits in RAM it holds every dir as Pending,
-            // and persisting that would throw the complete index away.
-            val ram = BrowseSession.getWebDavCachedListing(src.id, listedAt)
-            val disk = NetworkFolderIndexCache.loadWebDav(
-                src.id,
-                WebDavGateway.sourceConfigKey(src),
-                listedAt,
+            NetworkFolderIndexCache.replaceWebDavListing(
+                src.id, WebDavGateway.sourceConfigKey(src), listedAt, remaining,
             )
-            val live = selectCachedFolderListing(
-                ramEntries = ram?.entries ?: rowsAtRequest,
-                ramSessionCurrent = ram?.sessionCurrent == true,
-                diskEntries = disk,
-            )?.first ?: rowsAtRequest
-            // Only rows whose DELETE actually reported success. A partial batch must not drop
-            // the rows the server refused — they are still there. outcome == null (the whole
-            // call threw) removes nothing at all.
-            val failed = outcome?.failures?.mapTo(HashSet()) { it.remotePath }.orEmpty()
-            val gone = if (outcome == null) {
-                emptySet()
-            } else {
-                targets.filter { it.remotePath !in failed }.mapTo(HashSet()) { it.remotePath }
-            }
-            val remaining = if (gone.isEmpty()) {
-                live
-            } else {
-                live.filterNot { entry ->
-                    val path = browseDeleteRemotePath(entry, listedAt) ?: return@filterNot false
-                    path in gone || gone.any { parent -> path.startsWith("$parent/") }
-                }
-            }
-            if (gone.isNotEmpty()) {
-                for (target in targets) {
-                    if (!target.isDirectory || target.remotePath !in gone) continue
-                    BrowseSession.invalidateWebDavListingsUnder(src.id, target.remotePath)
-                    NetworkFolderIndexCache.removeWebDavUnder(src.id, target.remotePath)
-                }
-                // Rewrite the parent listing with just the surviving rows. Dropping the whole
-                // key instead made every folder that was NOT deleted lose its scanned
-                // classification and cover, so the next visit re-listed and re-peeked the
-                // entire directory. Replacing also avoids the keep-previous merge putting the
-                // deleted rows back — including when the deleted row was the last directory.
-                NetworkFolderIndexCache.replaceWebDavListing(
-                    src.id,
-                    WebDavGateway.sourceConfigKey(src),
-                    listedAt,
-                    remaining,
-                )
-                // Keyed write, so it stays correct even if the user already left this folder.
-                BrowseSession.putWebDavListing(
-                    src.id,
-                    listedAt,
-                    remaining,
-                    sessionCurrent = true,
-                )
-            }
-            withUIContext {
-                if (gone.isNotEmpty() && remaining.size != entries.size &&
-                    currentRelativeDir.value == listedAt
-                ) {
-                    // Deletion is local and finished — re-listing the directory would restart
-                    // every cover load (refreshToken feeds thumbRetryKey) for no reason.
-                    entries = remaining
-                }
-                delete.endBatch()
-                when {
-                    outcome == null -> Unit
-                    outcome.isComplete ->
-                        launch { snackbar(context.getString(R.string.browse_delete_done, outcome.deleted)) }
-                    else -> launch {
-                        snackbar(
-                            context.getString(
-                                R.string.browse_delete_partial,
-                                outcome.deleted,
-                                outcome.requested,
-                                outcome.failures.size,
-                            ),
-                        )
-                    }
-                }
-                result.exceptionOrNull()?.let { e ->
-                    launch {
-                        snackbar(context.getString(R.string.browse_delete_failed, e.message ?: e.toString()))
-                    }
-                }
-            }
+            BrowseSession.putWebDavListing(src.id, listedAt, remaining, sessionCurrent = true)
+        }
+
+        // 2. 入队到持久化队列，后台异步执行真实删除
+        WebDavDeleteQueue.enqueueAll(targets)
+        delete.endBatch()
+        launch { snackbar("已加入删除队列") }
+    }
+
+    // 后台删除队列失败时提示用户（重试耗尽后）
+    LaunchedEffect(Unit) {
+        WebDavDeleteQueue.failures.collect { path ->
+            snackbar("删除失败：$path")
         }
     }
 
