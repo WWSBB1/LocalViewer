@@ -15,11 +15,38 @@
         android:layout_height="wrap_content"
         android:layout_gravity="top"
         android:background="@drawable/video_player_controls_gradient_top"
-        android:gravity="end|center_vertical"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="8dp"
         android:paddingTop="8dp"
         android:paddingBottom="16dp">
+
+        <!-- 左上角：退出播放 -->
+        <ImageButton
+            android:id="@+id/video_close"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/video_close"
+            android:padding="12dp"
+            android:src="@drawable/ic_video_close"
+            android:tint="@android:color/white" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <!-- 右侧：方向切换（跟随视频/竖屏/横屏）→ 循环 → 删除 -->
+        <ImageButton
+            android:id="@+id/video_orientation"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/video_orientation_auto"
+            android:padding="12dp"
+            android:src="@drawable/ic_video_auto_rotate"
+            android:tint="@android:color/white" />
 
         <ImageButton
             android:id="@+id/video_loop"

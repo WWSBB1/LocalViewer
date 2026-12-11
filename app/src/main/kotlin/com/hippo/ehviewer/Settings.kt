@@ -131,6 +131,12 @@ object Settings : DataStorePreferences(null) {
     val useMedia3Player = boolPref("use_media3_player", true)
 
     /**
+     * In-app player orientation: 0=follow video aspect (default), 1=force portrait,
+     * 2=force landscape. Toggled from the player's top bar, persisted globally.
+     */
+    val videoOrientationMode = intPref("video_orientation_mode", 0)
+
+    /**
      * In-app player only: true (default) loops the video that is playing; false plays the
      * whole folder playlist through and advances to the next video on end-of-file.
      * Toggled from the player's own control bar.

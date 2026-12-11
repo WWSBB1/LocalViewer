@@ -120,6 +120,10 @@
     <string name="browse_delete_failed">Couldn\'t delete: %s</string>
     <string name="browse_delete_protected">This item can\'t be deleted</string>
     <string name="browse_delete_unsupported">Delete isn\'t available inside archives</string>
+    <string name="video_close">Close player</string>
+    <string name="video_orientation_auto">Orientation: follow video</string>
+    <string name="video_orientation_portrait">Orientation: portrait</string>
+    <string name="video_orientation_landscape">Orientation: landscape</string>
     <string name="video_loop_on">Looping this video</string>
     <string name="video_loop_off">Playing through the folder</string>
     <string name="video_delete_current">Delete this video</string>

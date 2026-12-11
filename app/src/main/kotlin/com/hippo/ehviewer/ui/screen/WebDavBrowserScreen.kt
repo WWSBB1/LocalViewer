@@ -1424,18 +1424,7 @@ fun AnimatedVisibilityScope.WebDavBrowserScreen(
                     BrowseDeleteModeAction(
                         delete = delete,
                         enabled = !deleteUnsupported,
-                        onEnter = {
-                            launch {
-                                awaitConfirmationOrCancel(
-                                    confirmText = R.string.delete,
-                                    title = R.string.browse_delete_mode_title,
-                                    text = {
-                                        Text(stringResource(id = R.string.browse_delete_mode_message))
-                                    },
-                                )
-                                delete.enter()
-                            }
-                        },
+                        onEnter = { delete.enter() },
                     )
                     BrowseTopBarSearchAction(
                         state = search,

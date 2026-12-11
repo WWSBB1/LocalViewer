@@ -65,6 +65,9 @@ class VideoPlayerActivity : AppCompatActivity() {
     private var loopCurrent = true
     private var deleting = false
 
+    /** Mirrors [Settings.videoOrientationMode]: 0=follow video, 1=portrait, 2=landscape. */
+    private var orientationMode = 0
+
     /** File awaiting the system delete-confirmation dialog. */
     private var pendingConsent: InternalVideoSource? = null
 
@@ -88,8 +91,11 @@ class VideoPlayerActivity : AppCompatActivity() {
         view.controllerAutoShow = false
 
         loopCurrent = Settings.videoLoopCurrent.value
+        orientationMode = Settings.videoOrientationMode.value
         bindControls()
         updateLoopButton()
+        updateOrientationButton()
+        applySystemOrientationForMode()
         hideSystemBars()
         if (!applyPlayIntent(intent, replacePlaylist = false)) {
             finish()
@@ -164,10 +170,49 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     private fun bindControls() {
+        findViewById<ImageButton>(R.id.video_close).setOnClickListener { finish() }
         findViewById<ImageButton>(R.id.video_previous).setOnClickListener { moveInPlaylist(-1) }
         findViewById<ImageButton>(R.id.video_next).setOnClickListener { moveInPlaylist(1) }
         findViewById<ImageButton>(R.id.video_loop).setOnClickListener { toggleLoop() }
         findViewById<ImageButton>(R.id.video_delete).setOnClickListener { confirmDeleteCurrent() }
+        findViewById<ImageButton>(R.id.video_orientation).setOnClickListener { toggleOrientation() }
+    }
+
+    /**
+     * 方向模式：跟随视频 → 强制竖屏 → 强制横屏 → 循环。持久化到设置，全局生效。
+     */
+    private fun toggleOrientation() {
+        orientationMode = (orientationMode + 1) % 3
+        Settings.videoOrientationMode.value = orientationMode
+        applySystemOrientationForMode()
+        updateOrientationButton()
+    }
+
+    private fun applySystemOrientationForMode() {
+        val target = when (orientationMode) {
+            1 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            2 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> return // follow video: onVideoSizeChanged handles it
+        }
+        if (requestedOrientation != target) requestedOrientation = target
+    }
+
+    private fun updateOrientationButton() {
+        val button = findViewById<ImageButton>(R.id.video_orientation) ?: return
+        button.setImageResource(
+            when (orientationMode) {
+                1 -> R.drawable.ic_video_portrait
+                2 -> R.drawable.ic_video_landscape
+                else -> R.drawable.ic_video_auto_rotate
+            },
+        )
+        button.contentDescription = getString(
+            when (orientationMode) {
+                1 -> I18nR.string.video_orientation_portrait
+                2 -> I18nR.string.video_orientation_landscape
+                else -> I18nR.string.video_orientation_auto
+            },
+        )
     }
 
     /** Loop the current video (default) ⇄ play the folder through. Persisted. */
@@ -435,6 +480,7 @@ class VideoPlayerActivity : AppCompatActivity() {
     }
 
     private fun applySystemOrientationForVideo(videoSize: VideoSize) {
+        if (orientationMode != 0) return // forced portrait/landscape wins
         if (videoSize.width <= 0 || videoSize.height <= 0) return
         // Media3 applies rotation internally; width/height are already display size.
         val target = when {
