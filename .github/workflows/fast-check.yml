@@ -1,0 +1,44 @@
+name: fast-check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+  pull_request:
+
+jobs:
+  kotlin-compile-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        run: |
+          sudo docker image prune --all --force 2>/dev/null || true
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/share/swift
+          sudo rm -rf ~/.cache/pip ~/.cache/yarn ~/.npm 2>/dev/null || true
+          sudo apt-get clean
+
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version-file: .java-version
+
+      - name: Install Rust Toolchain
+        run: rustup target add thumbv7neon-linux-androideabi
+
+      - name: Install meson/nasm (dav1d)
+        run: sudo apt-get update && sudo apt-get install -y meson ninja-build nasm
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./app/src/main/rust"
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-encryption-key: ${{ secrets.GradleEncryptionKey }}
+          cache-read-only: true
+
+      # 只编译 Kotlin，不跑 native/CMake、不打包 APK，通常 2-4 分钟出编译错误
+      - name: Compile Kotlin only
+        run: ./gradlew compileDefaultDebugKotlin --no-daemon
